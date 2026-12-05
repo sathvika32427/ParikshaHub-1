@@ -1,0 +1,6 @@
+{
+  "name": "ParikshaHub",
+  "description": "Government recruitment examination management platform built with isolated event-driven services, PostgreSQL, Redis Streams, BullMQ, and MinIO.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

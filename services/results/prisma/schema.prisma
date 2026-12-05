@@ -1,0 +1,185 @@
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL_RESULTS")
+}
+
+enum PublicationStatus {
+  DRAFT
+  PREPARED
+  SCHEDULED
+  PUBLISHED
+}
+
+enum SelectionStatus {
+  SELECTED
+  WITHDRAWN_REVISION
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+}
+
+enum JobDispatchStatus {
+  PENDING
+  ENQUEUED
+  COMPLETED
+  FAILED
+}
+
+model CandidateResultInput {
+  applicantId      String   @id @map("applicant_id") @db.Uuid
+  fullName         String?  @map("full_name")
+  dob              DateTime @db.Date
+  deptPreferences  Json     @default("[]") @map("dept_preferences")
+  shiftId          Int?     @map("shift_id")
+  rawScore         Decimal? @map("raw_score") @db.Decimal(8, 2)
+  normalisedScore  Decimal? @map("normalised_score") @db.Decimal(8, 2)
+  wrongCount       Int?     @map("wrong_count")
+  disposition      String?
+  scoreLineageJson Json?    @map("score_lineage_json")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("candidate_result_inputs")
+}
+
+model DepartmentPost {
+  departmentId   String @id @map("department_id")
+  departmentName String @map("department_name")
+  quotaCount     Int    @map("quota_count")
+
+  @@map("department_posts")
+}
+
+model ResultPublication {
+  id                   Int               @id @default(1)
+  status               PublicationStatus @default(DRAFT)
+  preparedRevision     Int               @default(0) @map("prepared_revision")
+  scheduledRevision    Int               @default(0) @map("scheduled_revision")
+  activeRevision       Int               @default(0) @map("active_revision")
+  scheduledPublishedAt DateTime?         @map("scheduled_published_at")
+  publishedAt          DateTime?         @map("published_at")
+  completenessVerified Boolean           @default(false) @map("completeness_verified")
+  updatedAt            DateTime          @updatedAt @map("updated_at")
+
+  @@map("result_publications")
+}
+
+model ResultRevision {
+  revisionNumber       Int       @id @map("revision_number")
+  answerKeyVersionMap  Json      @map("answer_key_version_map_json")
+  normalisationVerId   String    @map("normalisation_version_id") @db.Uuid
+  reasonCode           String    @map("reason_code")
+  explanation          String
+  meritChecksum        String    @map("merit_checksum")
+  publishedAt          DateTime? @map("published_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+
+  @@map("result_revisions")
+}
+
+model MeritEntry {
+  revisionNumber   Int      @map("revision_number")
+  applicantId      String   @map("applicant_id") @db.Uuid
+  fullName         String?  @map("full_name")
+  rank             Int
+  normalisedScore  Decimal  @map("normalised_score") @db.Decimal(8, 2)
+  rawScore         Decimal  @map("raw_score") @db.Decimal(8, 2)
+  wrongCount       Int      @map("wrong_count")
+  dob              DateTime @db.Date
+  selectedDeptId   String?  @map("selected_dept_id")
+  scoreLineageJson Json     @map("score_lineage_json")
+
+  @@id([revisionNumber, applicantId])
+  @@index([revisionNumber, rank])
+  @@map("merit_entries")
+}
+
+model DepartmentSelection {
+  revisionNumber Int             @map("revision_number")
+  departmentId   String          @map("department_id")
+  applicantId    String          @map("applicant_id") @db.Uuid
+  rank           Int
+  status         SelectionStatus @default(SELECTED)
+
+  @@id([revisionNumber, departmentId, applicantId])
+  @@map("department_selections")
+}
+
+model EventArchive {
+  streamSeq     BigInt   @id @default(autoincrement()) @map("stream_seq")
+  streamId      String   @unique @map("stream_id")
+  eventId       String   @unique @map("event_id") @db.Uuid
+  eventType     String   @map("event_type")
+  schemaVersion Int      @map("schema_version")
+  aggregateType String   @map("aggregate_type")
+  aggregateId   String   @map("aggregate_id")
+  aggregateSeq  BigInt   @map("aggregate_seq")
+  correlationId String   @map("correlation_id")
+  occurredAt    DateTime @map("occurred_at")
+  payloadJson   Json     @map("payload_json")
+  archivedAt    DateTime @default(now()) @map("archived_at")
+
+  @@index([aggregateType, aggregateId, aggregateSeq])
+  @@map("event_archive")
+}
+
+model ReplayCheckpoint {
+  projectorName String   @id @map("projector_name")
+  lastStreamId  String   @map("last_stream_id")
+  lastStreamSeq BigInt   @default(0) @map("last_stream_seq")
+  status        String   @default("ACTIVE")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("replay_checkpoints")
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  eventType     String       @map("event_type")
+  schemaVersion Int          @default(1) @map("schema_version")
+  aggregateType String       @map("aggregate_type")
+  aggregateId   String       @map("aggregate_id")
+  aggregateSeq  BigInt       @default(1) @map("aggregate_seq")
+  correlationId String       @map("correlation_id")
+  causationId   String?      @map("causation_id")
+  payloadJson   Json         @map("payload_json")
+  status        OutboxStatus @default(PENDING)
+  occurredAt    DateTime     @default(now()) @map("occurred_at")
+  publishedAt   DateTime?    @map("published_at")
+
+  @@index([status, occurredAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  eventId       String   @map("event_id") @db.Uuid
+  consumerGroup String   @map("consumer_group")
+  processedAt   DateTime @default(now()) @map("processed_at")
+
+  @@id([eventId, consumerGroup])
+  @@map("processed_events")
+}
+
+model JobDispatch {
+  id          String            @id @default(uuid()) @db.Uuid
+  queueName   String            @map("queue_name")
+  jobName     String            @map("job_name")
+  jobId       String            @unique @map("job_id")
+  priority    Int               @default(10)
+  payloadJson Json              @map("payload_json")
+  status      JobDispatchStatus @default(PENDING)
+  attempts    Int               @default(0)
+  nextRetryAt DateTime?         @map("next_retry_at")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  enqueuedAt  DateTime?         @map("enqueued_at")
+
+  @@index([status, nextRetryAt])
+  @@map("job_dispatches")
+}

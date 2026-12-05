@@ -1,0 +1,463 @@
+{
+  "generatedAt": "2026-12-05T17:51:16.154Z",
+  "roleResults": [
+    {
+      "role": "PUBLIC",
+      "email": "unauthenticated",
+      "loginStatus": "N/A",
+      "routesChecked": [
+        {
+          "route": "/",
+          "finalUrl": "http://localhost:5173/",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier System Health & Boundaries Public Browsing Mode Pariks"
+        },
+        {
+          "route": "/verify-qr",
+          "finalUrl": "http://localhost:5173/verify-qr",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier System Health & Boundaries Public Browsing Mode Pariks"
+        },
+        {
+          "route": "/admin/system-health",
+          "finalUrl": "http://localhost:5173/admin/system-health",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier System Health & Boundaries Public Browsing Mode Pariks"
+        }
+      ],
+      "blockedChecks": [
+        {
+          "route": "/candidate/apply",
+          "finalUrl": "http://localhost:5173/login",
+          "blocked": true,
+          "reason": "Redirected to /login"
+        },
+        {
+          "route": "/admin/centres",
+          "finalUrl": "http://localhost:5173/login",
+          "blocked": true,
+          "reason": "Redirected to /login"
+        },
+        {
+          "route": "/finance",
+          "finalUrl": "http://localhost:5173/login",
+          "blocked": true,
+          "reason": "Redirected to /login"
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "role": "CANDIDATE",
+      "email": "candidate@parikshahub.local",
+      "loginStatus": "PASS",
+      "routesChecked": [
+        {
+          "route": "/candidate/apply",
+          "finalUrl": "http://localhost:5173/candidate/apply",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Application & Photo Fee Payments & Ledger Admit Card &"
+        },
+        {
+          "route": "/candidate/payments",
+          "finalUrl": "http://localhost:5173/candidate/payments",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Application & Photo Fee Payments & Ledger Admit Card &"
+        },
+        {
+          "route": "/candidate/admit-card",
+          "finalUrl": "http://localhost:5173/candidate/admit-card",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Application & Photo Fee Payments & Ledger Admit Card &"
+        },
+        {
+          "route": "/candidate/objections",
+          "finalUrl": "http://localhost:5173/candidate/objections",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Application & Photo Fee Payments & Ledger Admit Card &"
+        },
+        {
+          "route": "/candidate/results",
+          "finalUrl": "http://localhost:5173/candidate/results",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Application & Photo Fee Payments & Ledger Admit Card &"
+        }
+      ],
+      "blockedChecks": [
+        {
+          "route": "/admin/centres",
+          "finalUrl": "http://localhost:5173/admin/centres",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/finance",
+          "finalUrl": "http://localhost:5173/finance",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/evaluator",
+          "finalUrl": "http://localhost:5173/evaluator",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "role": "ADMIN",
+      "email": "admin@parikshahub.local",
+      "loginStatus": "PASS",
+      "routesChecked": [
+        {
+          "route": "/admin/centres",
+          "finalUrl": "http://localhost:5173/admin/centres",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Exam Centres & Shifts Allocation & Admit Cards Result "
+        },
+        {
+          "route": "/admin/allocations",
+          "finalUrl": "http://localhost:5173/admin/allocations",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Exam Centres & Shifts Allocation & Admit Cards Result "
+        },
+        {
+          "route": "/admin/results",
+          "finalUrl": "http://localhost:5173/admin/results",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Exam Centres & Shifts Allocation & Admit Cards Result "
+        },
+        {
+          "route": "/admin/clock-faults",
+          "finalUrl": "http://localhost:5173/admin/clock-faults",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Exam Centres & Shifts Allocation & Admit Cards Result "
+        },
+        {
+          "route": "/admin/system-health",
+          "finalUrl": "http://localhost:5173/admin/system-health",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Exam Centres & Shifts Allocation & Admit Cards Result "
+        }
+      ],
+      "blockedChecks": [
+        {
+          "route": "/candidate/apply",
+          "finalUrl": "http://localhost:5173/candidate/apply",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "role": "SCANNER_OP",
+      "email": "scanner@parikshahub.local",
+      "loginStatus": "PASS",
+      "routesChecked": [
+        {
+          "route": "/scanner",
+          "finalUrl": "http://localhost:5173/scanner",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier System Health & Boundaries Scan Hub, Attendance & DLQ "
+        }
+      ],
+      "blockedChecks": [
+        {
+          "route": "/admin/results",
+          "finalUrl": "http://localhost:5173/admin/results",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/finance",
+          "finalUrl": "http://localhost:5173/finance",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/evaluator",
+          "finalUrl": "http://localhost:5173/evaluator",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "role": "EXPERT",
+      "email": "evaluator@parikshahub.local",
+      "loginStatus": "PASS",
+      "routesChecked": [
+        {
+          "route": "/evaluator",
+          "finalUrl": "http://localhost:5173/evaluator",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier System Health & Boundaries Answer Keys & Normalisation"
+        }
+      ],
+      "blockedChecks": [
+        {
+          "route": "/finance",
+          "finalUrl": "http://localhost:5173/finance",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/admin/results",
+          "finalUrl": "http://localhost:5173/admin/results",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/scanner",
+          "finalUrl": "http://localhost:5173/scanner",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "role": "FINANCE",
+      "email": "finance@parikshahub.local",
+      "loginStatus": "PASS",
+      "routesChecked": [
+        {
+          "route": "/finance",
+          "finalUrl": "http://localhost:5173/finance",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier System Health & Boundaries Finance Reconciliation & Re"
+        }
+      ],
+      "blockedChecks": [
+        {
+          "route": "/evaluator",
+          "finalUrl": "http://localhost:5173/evaluator",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/admin/results",
+          "finalUrl": "http://localhost:5173/admin/results",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/scanner",
+          "finalUrl": "http://localhost:5173/scanner",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "role": "DEPARTMENT",
+      "email": "department@parikshahub.local",
+      "loginStatus": "PASS",
+      "routesChecked": [
+        {
+          "route": "/department",
+          "finalUrl": "http://localhost:5173/department",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier System Health & Boundaries Department Selections & Web"
+        }
+      ],
+      "blockedChecks": [
+        {
+          "route": "/finance",
+          "finalUrl": "http://localhost:5173/finance",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/scanner",
+          "finalUrl": "http://localhost:5173/scanner",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/admin/results",
+          "finalUrl": "http://localhost:5173/admin/results",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        }
+      ],
+      "status": "PASS"
+    },
+    {
+      "role": "HELPDESK",
+      "email": "helpdesk@parikshahub.local",
+      "loginStatus": "PASS",
+      "routesChecked": [
+        {
+          "route": "/admin/clock-faults",
+          "finalUrl": "http://localhost:5173/admin/clock-faults",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Exam Centres & Shifts Allocation & Admit Cards Clock, "
+        },
+        {
+          "route": "/admin/centres",
+          "finalUrl": "http://localhost:5173/admin/centres",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Exam Centres & Shifts Allocation & Admit Cards Clock, "
+        },
+        {
+          "route": "/admin/allocations",
+          "finalUrl": "http://localhost:5173/admin/allocations",
+          "hasContent": true,
+          "hasLoadingStuck": false,
+          "textPreview": "SAPTAGIRI RECRUITMENT BOARD ParikshaHub Merit & Board Overview Admit Card QR Verifier Exam Centres & Shifts Allocation & Admit Cards Clock, "
+        }
+      ],
+      "blockedChecks": [
+        {
+          "route": "/admin/results",
+          "finalUrl": "http://localhost:5173/admin/results",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/finance",
+          "finalUrl": "http://localhost:5173/finance",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        },
+        {
+          "route": "/evaluator",
+          "finalUrl": "http://localhost:5173/evaluator",
+          "blocked": true,
+          "reason": "Denied banner shown"
+        }
+      ],
+      "status": "PASS"
+    }
+  ],
+  "responsiveResults": [
+    {
+      "label": "Public Home",
+      "route": "/",
+      "viewport": "desktop",
+      "overflowPx": 0,
+      "ok": true
+    },
+    {
+      "label": "Public Home",
+      "route": "/",
+      "viewport": "mobile",
+      "overflowPx": 0,
+      "ok": true
+    },
+    {
+      "label": "Login Page",
+      "route": "/login",
+      "viewport": "desktop",
+      "overflowPx": 0,
+      "ok": true
+    },
+    {
+      "label": "Login Page",
+      "route": "/login",
+      "viewport": "mobile",
+      "overflowPx": 0,
+      "ok": true
+    },
+    {
+      "label": "Candidate Apply",
+      "route": "/candidate/apply",
+      "viewport": "desktop",
+      "overflowPx": 0,
+      "ok": true
+    },
+    {
+      "label": "Candidate Apply",
+      "route": "/candidate/apply",
+      "viewport": "mobile",
+      "overflowPx": 0,
+      "ok": true
+    },
+    {
+      "label": "Admin Centres",
+      "route": "/admin/centres",
+      "viewport": "desktop",
+      "overflowPx": 0,
+      "ok": true
+    },
+    {
+      "label": "Admin Centres",
+      "route": "/admin/centres",
+      "viewport": "mobile",
+      "overflowPx": 0,
+      "ok": true
+    }
+  ],
+  "workflowResults": [
+    {
+      "workflow": "UI Candidate Registration + Apply + Payment Initiation",
+      "status": "PASS",
+      "detail": "Registered pw.ui.1796493024265@parikshahub.local, landed on http://localhost:5173/candidate/payments, payButtonClicked=true"
+    }
+  ],
+  "securityResults": [
+    {
+      "check": "Unauthorized API access (no JWT -> 401)",
+      "status": "PASS"
+    },
+    {
+      "check": "Client identity spoofing (forged x-auth-role: ADMIN without JWT -> 401)",
+      "status": "PASS"
+    },
+    {
+      "check": "Invalid/tampered JWT rejected (401)",
+      "status": "PASS"
+    },
+    {
+      "check": "Cross-role access blocked (CANDIDATE->Admin 403, FINANCE->Expert 403, HELPDESK->Faults PUT 403)",
+      "status": "PASS"
+    },
+    {
+      "check": "Cross-tenant isolation (DEPT_REVENUE accessing DEPT_HOME -> 403)",
+      "status": "PASS"
+    },
+    {
+      "check": "PII-free scanner roster (/api/allocations/roster omits email/phone/dob/fullName)",
+      "status": "PASS"
+    },
+    {
+      "check": "Invalid QR token rejected (GET /api/admit-cards/verify?token=tampered)",
+      "status": "PASS"
+    },
+    {
+      "check": "Helpdesk read-only mutation blocked (POST /api/admin/centres -> 403)",
+      "status": "PASS"
+    }
+  ],
+  "consoleErrors": [
+    {
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    }
+  ],
+  "pageErrors": [],
+  "networkFailures": []
+}

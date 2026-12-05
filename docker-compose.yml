@@ -1,0 +1,385 @@
+x-service-build: &service-build
+  image: parikshahub-service:local
+  build:
+    context: .
+    dockerfile: infra/docker/Dockerfile.service
+
+x-service-env: &common-env
+  NODE_ENV: ${NODE_ENV:-development}
+  REDIS_URL: redis://redis:6379
+  MINIO_ENDPOINT: http://minio:9000
+  MINIO_REGION: ${MINIO_REGION:-ap-south-1}
+  MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in .env}
+  MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in .env}
+  MINIO_BUCKET_PHOTOS: ${MINIO_BUCKET_PHOTOS:-candidate-photos}
+  MINIO_BUCKET_ADMIT_CARDS: ${MINIO_BUCKET_ADMIT_CARDS:-admit-cards}
+  MINIO_BUCKET_ANSWER_SHEETS: ${MINIO_BUCKET_ANSWER_SHEETS:-answer-sheets}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+  QR_HMAC_SECRET: ${QR_HMAC_SECRET:?QR_HMAC_SECRET must be set in .env}
+  DEPT_WEBHOOK_HMAC_SECRET: ${DEPT_WEBHOOK_HMAC_SECRET:?DEPT_WEBHOOK_HMAC_SECRET must be set in .env}
+  SMS_TPS_LIMIT: ${SMS_TPS_LIMIT:-100}
+  WA_TPS_LIMIT: ${WA_TPS_LIMIT:-450}
+  SMS_RECEIPT_TIMEOUT_MS: ${SMS_RECEIPT_TIMEOUT_MS:-120000}
+  DISPATCH_STALE_MS: ${DISPATCH_STALE_MS:-15000}
+  SIMULATORS_URL: http://simulators:${SIMULATORS_PORT:-4006}
+  APP_URL: ${APP_URL:-http://localhost:5173}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pariksha-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-parikshahub}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      SVC_APP_PAYMENT_PASSWORD: ${SVC_APP_PAYMENT_PASSWORD:?SVC_APP_PAYMENT_PASSWORD must be set in .env}
+      SVC_ALLOC_ADMIT_PASSWORD: ${SVC_ALLOC_ADMIT_PASSWORD:?SVC_ALLOC_ADMIT_PASSWORD must be set in .env}
+      SVC_SCAN_SCORE_PASSWORD: ${SVC_SCAN_SCORE_PASSWORD:?SVC_SCAN_SCORE_PASSWORD must be set in .env}
+      SVC_RESULTS_PASSWORD: ${SVC_RESULTS_PASSWORD:?SVC_RESULTS_PASSWORD must be set in .env}
+      SVC_NOTIFICATION_PASSWORD: ${SVC_NOTIFICATION_PASSWORD:?SVC_NOTIFICATION_PASSWORD must be set in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-schemas.sh:/docker-entrypoint-initdb.d/01-init-schemas.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: pariksha-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: pgsty/minio:latest
+    container_name: pariksha-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in .env}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  minio-init:
+    image: pgsty/mc:latest
+    container_name: pariksha-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in .env}
+      MINIO_BUCKET_PHOTOS: ${MINIO_BUCKET_PHOTOS:-candidate-photos}
+      MINIO_BUCKET_ADMIT_CARDS: ${MINIO_BUCKET_ADMIT_CARDS:-admit-cards}
+      MINIO_BUCKET_ANSWER_SHEETS: ${MINIO_BUCKET_ANSWER_SHEETS:-answer-sheets}
+    volumes:
+      - ./infra/minio/init-buckets.sh:/init-buckets.sh:ro
+    entrypoint: ["/bin/sh", "/init-buckets.sh"]
+    restart: "no"
+
+  migrate:
+    <<: *service-build
+    container_name: pariksha-migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      SVC_APP_PAYMENT_PASSWORD: ${SVC_APP_PAYMENT_PASSWORD:-}
+      SVC_ALLOC_ADMIT_PASSWORD: ${SVC_ALLOC_ADMIT_PASSWORD:-}
+      SVC_SCAN_SCORE_PASSWORD: ${SVC_SCAN_SCORE_PASSWORD:-}
+      SVC_RESULTS_PASSWORD: ${SVC_RESULTS_PASSWORD:-}
+      SVC_NOTIFICATION_PASSWORD: ${SVC_NOTIFICATION_PASSWORD:-}
+      MIGRATE_URL_APP_PAYMENT: postgresql://${POSTGRES_USER:?POSTGRES_USER must be set in .env}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=app_payment_schema
+      MIGRATE_URL_ALLOC_ADMIT: postgresql://${POSTGRES_USER:?POSTGRES_USER must be set in .env}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=alloc_admit_schema
+      MIGRATE_URL_SCAN_SCORE: postgresql://${POSTGRES_USER:?POSTGRES_USER must be set in .env}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=scan_score_schema
+      MIGRATE_URL_RESULTS: postgresql://${POSTGRES_USER:?POSTGRES_USER must be set in .env}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=results_schema
+      MIGRATE_URL_NOTIFICATION: postgresql://${POSTGRES_USER:?POSTGRES_USER must be set in .env}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=notification_schema
+      POSTGRES_ADMIN_URL: postgresql://${POSTGRES_USER:?POSTGRES_USER must be set in .env}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}
+    command: ["node", "scripts/migrate-and-grant.mjs"]
+    restart: "no"
+
+  app-payment-api:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-env
+      SERVICE_NAME: app-payment-api
+      PORT: ${APP_PAYMENT_PORT:-4001}
+      APP_PAYMENT_PORT: ${APP_PAYMENT_PORT:-4001}
+      DATABASE_URL_APP_PAYMENT: postgresql://svc_app_payment:${SVC_APP_PAYMENT_PASSWORD:?SVC_APP_PAYMENT_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=app_payment_schema
+    ports:
+      - "127.0.0.1:${APP_PAYMENT_PORT:-4001}:${APP_PAYMENT_PORT:-4001}"
+    command: ["npx", "tsx", "services/app-payment/src/index.ts"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${APP_PAYMENT_PORT:-4001}/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  app-payment-worker:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      SERVICE_NAME: app-payment-worker
+      DATABASE_URL_APP_PAYMENT: postgresql://svc_app_payment:${SVC_APP_PAYMENT_PASSWORD:?SVC_APP_PAYMENT_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=app_payment_schema
+    command: ["npx", "tsx", "services/app-payment/src/worker.ts"]
+
+  alloc-admit-api:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-env
+      SERVICE_NAME: alloc-admit-api
+      PORT: ${ALLOC_ADMIT_PORT:-4002}
+      ALLOC_ADMIT_PORT: ${ALLOC_ADMIT_PORT:-4002}
+      DATABASE_URL_ALLOC_ADMIT: postgresql://svc_alloc_admit:${SVC_ALLOC_ADMIT_PASSWORD:?SVC_ALLOC_ADMIT_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=alloc_admit_schema
+    ports:
+      - "127.0.0.1:${ALLOC_ADMIT_PORT:-4002}:${ALLOC_ADMIT_PORT:-4002}"
+    command: ["npx", "tsx", "services/alloc-admit/src/index.ts"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${ALLOC_ADMIT_PORT:-4002}/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  alloc-admit-worker:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-env
+      SERVICE_NAME: alloc-admit-worker
+      DATABASE_URL_ALLOC_ADMIT: postgresql://svc_alloc_admit:${SVC_ALLOC_ADMIT_PASSWORD:?SVC_ALLOC_ADMIT_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=alloc_admit_schema
+    command: ["npx", "tsx", "services/alloc-admit/src/worker.ts"]
+
+  scan-score-api:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-env
+      SERVICE_NAME: scan-score-api
+      PORT: ${SCAN_SCORE_PORT:-4003}
+      SCAN_SCORE_PORT: ${SCAN_SCORE_PORT:-4003}
+      DATABASE_URL_SCAN_SCORE: postgresql://svc_scan_score:${SVC_SCAN_SCORE_PASSWORD:?SVC_SCAN_SCORE_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=scan_score_schema
+    ports:
+      - "127.0.0.1:${SCAN_SCORE_PORT:-4003}:${SCAN_SCORE_PORT:-4003}"
+    command: ["npx", "tsx", "services/scan-score/src/index.ts"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${SCAN_SCORE_PORT:-4003}/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  scan-score-worker:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-env
+      SERVICE_NAME: scan-score-worker
+      DATABASE_URL_SCAN_SCORE: postgresql://svc_scan_score:${SVC_SCAN_SCORE_PASSWORD:?SVC_SCAN_SCORE_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=scan_score_schema
+    command: ["npx", "tsx", "services/scan-score/src/worker.ts"]
+
+  results-api:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      SERVICE_NAME: results-api
+      PORT: ${RESULTS_PORT:-4004}
+      RESULTS_PORT: ${RESULTS_PORT:-4004}
+      DATABASE_URL_RESULTS: postgresql://svc_results:${SVC_RESULTS_PASSWORD:?SVC_RESULTS_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=results_schema
+    ports:
+      - "127.0.0.1:${RESULTS_PORT:-4004}:${RESULTS_PORT:-4004}"
+    command: ["npx", "tsx", "services/results/src/index.ts"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${RESULTS_PORT:-4004}/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  results-worker:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      SERVICE_NAME: results-worker
+      DATABASE_URL_RESULTS: postgresql://svc_results:${SVC_RESULTS_PASSWORD:?SVC_RESULTS_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=results_schema
+    command: ["npx", "tsx", "services/results/src/worker.ts"]
+
+  notification-api:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      SERVICE_NAME: notification-api
+      PORT: ${NOTIFICATION_PORT:-4005}
+      NOTIFICATION_PORT: ${NOTIFICATION_PORT:-4005}
+      DATABASE_URL_NOTIFICATION: postgresql://svc_notification:${SVC_NOTIFICATION_PASSWORD:?SVC_NOTIFICATION_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=notification_schema
+    ports:
+      - "127.0.0.1:${NOTIFICATION_PORT:-4005}:${NOTIFICATION_PORT:-4005}"
+    command: ["npx", "tsx", "services/notification/src/index.ts"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${NOTIFICATION_PORT:-4005}/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  notification-worker:
+    <<: *service-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      SERVICE_NAME: notification-worker
+      DATABASE_URL_NOTIFICATION: postgresql://svc_notification:${SVC_NOTIFICATION_PASSWORD:?SVC_NOTIFICATION_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=notification_schema
+    command: ["npx", "tsx", "services/notification/src/worker.ts"]
+
+  simulators:
+    <<: *service-build
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      SERVICE_NAME: simulators
+      PORT: ${SIMULATORS_PORT:-4006}
+      SIMULATORS_PORT: ${SIMULATORS_PORT:-4006}
+      APP_PAYMENT_URL: http://app-payment-api:${APP_PAYMENT_PORT:-4001}
+    ports:
+      - "127.0.0.1:${SIMULATORS_PORT:-4006}:${SIMULATORS_PORT:-4006}"
+    command: ["npx", "tsx", "services/simulators/src/index.ts"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${SIMULATORS_PORT:-4006}/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  gateway:
+    <<: *service-build
+    depends_on:
+      app-payment-api:
+        condition: service_healthy
+      alloc-admit-api:
+        condition: service_healthy
+      scan-score-api:
+        condition: service_healthy
+      results-api:
+        condition: service_healthy
+      notification-api:
+        condition: service_healthy
+      simulators:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      SERVICE_NAME: gateway
+      PORT: ${GATEWAY_PORT:-8080}
+      GATEWAY_PORT: ${GATEWAY_PORT:-8080}
+      WEB_PORT: ${WEB_PORT:-5173}
+      APP_PAYMENT_URL: http://app-payment-api:${APP_PAYMENT_PORT:-4001}
+      ALLOC_ADMIT_URL: http://alloc-admit-api:${ALLOC_ADMIT_PORT:-4002}
+      SCAN_SCORE_URL: http://scan-score-api:${SCAN_SCORE_PORT:-4003}
+      RESULTS_URL: http://results-api:${RESULTS_PORT:-4004}
+      NOTIFICATION_URL: http://notification-api:${NOTIFICATION_PORT:-4005}
+      SIMULATORS_URL: http://simulators:${SIMULATORS_PORT:-4006}
+    ports:
+      - "${GATEWAY_PORT:-8080}:${GATEWAY_PORT:-8080}"
+    command: ["npx", "tsx", "services/gateway/src/index.ts"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${GATEWAY_PORT:-8080}/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    depends_on:
+      gateway:
+        condition: service_healthy
+    environment:
+      WEB_PORT: ${WEB_PORT:-5173}
+      VITE_GATEWAY_URL: ${VITE_GATEWAY_URL:-http://localhost:8080}
+      DISABLE_HMR: ${DISABLE_HMR:-false}
+    ports:
+      - "${WEB_PORT:-5173}:${WEB_PORT:-5173}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${WEB_PORT:-5173}/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  pg_data:
+  redis_data:
+  minio_data:

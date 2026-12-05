@@ -1,0 +1,222 @@
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL_APP_PAYMENT")
+}
+
+enum UserRole {
+  CANDIDATE
+  ADMIN
+  EXPERT
+  SCANNER_OP
+  FINANCE
+  HELPDESK
+  DEPARTMENT
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  CANCELLED
+}
+
+enum ObligationType {
+  EXAM_FEE
+  OBJECTION_FEE
+}
+
+enum ObligationStatus {
+  WAIVED
+  PENDING
+  PAID
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum AttemptStatus {
+  INITIATED
+  PENDING_RECONCILE
+  CAPTURED
+  FAILED
+  LATE_CAPTURED_DUPLICATE
+}
+
+enum RefundStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum ClockMode {
+  REAL
+  VIRTUAL
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+}
+
+enum JobDispatchStatus {
+  PENDING
+  ENQUEUED
+  COMPLETED
+  FAILED
+}
+
+model Applicant {
+  id           String       @id @default(uuid()) @db.Uuid
+  email        String       @unique
+  phone        String
+  fullName     String       @map("full_name")
+  dob          DateTime     @db.Date
+  role         UserRole     @default(CANDIDATE)
+  departmentId String?      @map("department_id")
+  passwordHash String       @map("password_hash")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  application  Application?
+
+  @@map("applicants")
+}
+
+model Application {
+  id                String            @id @default(uuid()) @db.Uuid
+  applicantId       String            @unique @map("applicant_id") @db.Uuid
+  examCycle         String            @map("exam_cycle")
+  prefDistrict1     String            @map("pref_district_1")
+  prefDistrict2     String            @map("pref_district_2")
+  prefDistrict3     String            @map("pref_district_3")
+  needsGroundFloor  Boolean           @default(false) @map("needs_ground_floor")
+  needsScribe       Boolean           @default(false) @map("needs_scribe")
+  feeWaiverEligible Boolean           @default(false) @map("fee_waiver_eligible")
+  photoObjectKey    String?           @map("photo_object_key")
+  photoSha256       String?           @map("photo_sha256")
+  deptPreferences   Json              @default("[]") @map("dept_preferences")
+  status            ApplicationStatus @default(SUBMITTED)
+  appliedAt         DateTime          @default(now()) @map("applied_at")
+  applicant         Applicant         @relation(fields: [applicantId], references: [id])
+
+  @@index([appliedAt, applicantId])
+  @@map("applications")
+}
+
+model FeeObligation {
+  id               String           @id @default(uuid()) @db.Uuid
+  applicantId      String           @map("applicant_id") @db.Uuid
+  obligationType   ObligationType   @map("obligation_type")
+  referenceId      String           @map("reference_id")
+  amountPaise      Int              @map("amount_paise")
+  status           ObligationStatus @default(PENDING)
+  settledAttemptId String?          @map("settled_attempt_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  attempts         PaymentAttempt[]
+  refund           RefundRecord?
+
+  @@unique([applicantId, obligationType, referenceId])
+  @@map("fee_obligations")
+}
+
+model PaymentAttempt {
+  id             String        @id @default(uuid()) @db.Uuid
+  obligationId   String        @map("obligation_id") @db.Uuid
+  idempotencyKey String        @unique @map("idempotency_key")
+  gatewayOrderId String?       @map("gateway_order_id")
+  gatewayTxnId   String?       @map("gateway_txn_id")
+  amountPaise    Int           @map("amount_paise")
+  status         AttemptStatus @default(INITIATED)
+  lastQueriedAt  DateTime?     @map("last_queried_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  obligation     FeeObligation @relation(fields: [obligationId], references: [id])
+
+  @@index([obligationId])
+  @@map("payment_attempts")
+}
+
+model RefundRecord {
+  id                   String        @id @default(uuid()) @db.Uuid
+  obligationId         String        @unique @map("obligation_id") @db.Uuid
+  attemptId            String        @map("attempt_id") @db.Uuid
+  refundIdempotencyKey String        @unique @map("refund_idempotency_key")
+  gatewayRefundId      String?       @map("gateway_refund_id")
+  amountPaise          Int           @map("amount_paise")
+  status               RefundStatus  @default(PENDING)
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+  obligation           FeeObligation @relation(fields: [obligationId], references: [id])
+
+  @@map("refund_records")
+}
+
+model PaymentGatewayEvent {
+  id            String   @id @default(uuid()) @db.Uuid
+  attemptId     String?  @map("attempt_id") @db.Uuid
+  source        String
+  gatewayTxnId  String?  @map("gateway_txn_id")
+  rawStatus     String   @map("raw_status")
+  payloadJson   Json     @map("payload_json")
+  receivedAt    DateTime @default(now()) @map("received_at")
+
+  @@index([attemptId])
+  @@map("payment_gateway_events")
+}
+
+model SystemClockState {
+  id        Int       @id @default(1)
+  mode      ClockMode @default(REAL)
+  offsetMs  BigInt    @default(0) @map("offset_ms")
+  frozenAt  DateTime? @map("frozen_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@map("system_clock_state")
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  eventType     String       @map("event_type")
+  schemaVersion Int          @default(1) @map("schema_version")
+  aggregateType String       @map("aggregate_type")
+  aggregateId   String       @map("aggregate_id")
+  aggregateSeq  BigInt       @default(1) @map("aggregate_seq")
+  correlationId String       @map("correlation_id")
+  causationId   String?      @map("causation_id")
+  payloadJson   Json         @map("payload_json")
+  status        OutboxStatus @default(PENDING)
+  occurredAt    DateTime     @default(now()) @map("occurred_at")
+  publishedAt   DateTime?    @map("published_at")
+
+  @@index([status, occurredAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  eventId       String   @map("event_id") @db.Uuid
+  consumerGroup String   @map("consumer_group")
+  processedAt   DateTime @default(now()) @map("processed_at")
+
+  @@id([eventId, consumerGroup])
+  @@map("processed_events")
+}
+
+model JobDispatch {
+  id          String            @id @default(uuid()) @db.Uuid
+  queueName   String            @map("queue_name")
+  jobName     String            @map("job_name")
+  jobId       String            @unique @map("job_id")
+  priority    Int               @default(10)
+  payloadJson Json              @map("payload_json")
+  status      JobDispatchStatus @default(PENDING)
+  attempts    Int               @default(0)
+  nextRetryAt DateTime?         @map("next_retry_at")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  enqueuedAt  DateTime?         @map("enqueued_at")
+
+  @@index([status, nextRetryAt])
+  @@map("job_dispatches")
+}

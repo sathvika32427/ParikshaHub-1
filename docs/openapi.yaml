@@ -1,0 +1,435 @@
+openapi: 3.1.0
+info:
+  title: ParikshaHub API
+  version: 1.1.0
+  description: >
+    Complete ParikshaHub API Gateway OpenAPI 3.1 contract proxying 5 isolated domain services
+    (app-payment, alloc-admit, scan-score, results, notification) and fault-injectable simulators.
+    Protected endpoints require `Authorization: Bearer <JWT>`. Gateway strips any inbound `x-auth-*`
+    headers to prevent spoofing and propagates `x-correlation-id` end-to-end.
+servers:
+  - url: http://localhost:8080
+    description: API Gateway (Docker Compose / Local)
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+paths:
+  /health/live:
+    get:
+      summary: Gateway liveness check
+      responses:
+        '200': { description: Service alive }
+  /health/ready:
+    get:
+      summary: Gateway readiness check across all 5 upstream services & simulators (`ok: true` when all ready)
+      responses:
+        '200': { description: All upstream services ready }
+        '503': { description: One or more upstream services degraded }
+
+  # Authentication & Identity (app-payment)
+  /api/auth/register:
+    post:
+      summary: Register a new Candidate account
+      responses:
+        '201': { description: Candidate registered with Bearer JWT }
+        '409': { description: Email already registered }
+  /api/auth/login:
+    post:
+      summary: Email/password sign-in returning Bearer JWT
+      responses:
+        '200': { description: Authenticated }
+        '401': { description: Invalid credentials }
+  /api/auth/demo-login:
+    post:
+      summary: Development-only role quick sign-in (returns 403 in production)
+      responses:
+        '200': { description: Demo account provisioned with Bearer JWT }
+        '403': { description: Disabled in production }
+  /api/auth/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Return current authenticated user claims
+      responses:
+        '200': { description: Authenticated user claims }
+
+  # Applications & Candidate Photo (app-payment)
+  /api/applications/districts:
+    get:
+      summary: List all 30 Saptagiri districts and active exam cycle
+      responses:
+        '200': { description: District catalogue }
+  /api/applications/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Fetch current candidate's application, fee eligibility status, and obligations
+      responses:
+        '200': { description: Candidate application & fee obligations }
+  /api/applications/admin-list:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List submitted applications with fee eligibility (ADMIN, HELPDESK)
+      responses:
+        '200': { description: Applications list }
+  /api/applications:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Submit/update candidate application, 3 district prefs, accessibility flags, fee waiver & MinIO photo
+      responses:
+        '201': { description: Application submitted with exam fee obligation }
+  /api/applications/me/photo:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Stream current candidate photo binary from private MinIO bucket (CANDIDATE)
+      responses:
+        '200': { description: Candidate photo binary }
+        '404': { description: Photo not found }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Update candidate photo in MinIO and emit CandidatePhotoUpdated for Priority-1 admit card reissue
+      responses:
+        '200': { description: Photo updated }
+
+  # Payments, Reconciliation & Finance (app-payment)
+  /api/payments/obligations:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List fee obligations, payment attempts, and refund records for current candidate
+      responses:
+        '200': { description: Candidate payment ledger }
+  /api/payments/objection-fee:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create/retrieve ₹100 objection fee obligation for a filed objection
+      responses:
+        '201': { description: Objection fee obligation }
+  /api/payments/initiate:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Idempotently initiate ₹500 exam or ₹100 objection payment attempt (`idempotencyKey`)
+      responses:
+        '201': { description: Gateway order created or deduplicated }
+        '409': { description: Obligation already paid or cross-obligation key reuse }
+  /api/payments/webhook:
+    post:
+      summary: Payment gateway callback webhook (atomic settlement, idempotent replay, duplicate-capture auto-refund)
+      responses:
+        '200': { description: Webhook processed }
+  /api/payments/reconcile/{attemptId}:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Poll gateway status and reconcile stuck/timed-out payment attempt
+      responses:
+        '200': { description: Attempt status reconciled (`status`, `outcome`, `reconciled`) }
+  /api/payments/finance/overview:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Finance ledger overview, obligations, late duplicate attempts, and refunds (FINANCE, ADMIN)
+      responses:
+        '200': { description: Finance overview }
+  /api/payments/finance/reconcile-pending:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Batch-reconcile stuck INITIATED and PENDING_RECONCILE attempts (FINANCE, ADMIN)
+      responses:
+        '200': { description: Batch reconciliation summary }
+
+  # Centres, Allocation & Admit Cards (alloc-admit)
+  /api/admin/centres:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List centres and shift capacity occupancy (ADMIN, HELPDESK, SCANNER_OP)
+      responses:
+        '200': { description: Centres list }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create or update examination centre & shifts (ADMIN)
+      responses:
+        '201': { description: Centre saved }
+  /api/admin/centres/{centreId}/cancel:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Cancel centre and reallocate displaced candidates without disturbing unaffected centres (ADMIN)
+      responses:
+        '200': { description: Reallocation summary }
+  /api/admin/allocations/run:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Execute deterministic two-pass seat allocation (`NO_OP_IDENTICAL` when unchanged) (ADMIN)
+      responses:
+        '200': { description: Allocation run summary }
+  /api/admin/allocations/runs:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List historical allocation runs and checksums (ADMIN, HELPDESK)
+      responses:
+        '200': { description: Allocation runs }
+  /api/allocations/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Fetch current candidate's active seat assignment
+      responses:
+        '200': { description: Candidate seat assignment }
+  /api/allocations/roster:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Privacy-safe active seat roster (IDs, centre, shift, seat only — zero PII) (SCANNER_OP, ADMIN)
+      responses:
+        '200': { description: Active seat roster }
+  /api/admin/admit-cards/summary:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Summary counts of admit card generation states (ADMIN, HELPDESK)
+      responses:
+        '200': { description: Admit card generation progress }
+  /api/admin/admit-cards/regenerate-all:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Enqueue or requeue active seat admit cards into BullMQ (ADMIN)
+      responses:
+        '200': { description: Enqueued admit card count }
+  /api/admit-cards/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Fetch candidate admit card status, active version, and signed QR token
+      responses:
+        '200': { description: Admit card metadata & QR token }
+  /api/admit-cards/me/pdf:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Stream generated admit card PDF binary from private MinIO bucket
+      responses:
+        '200': { description: PDF binary (`application/pdf`) }
+        '409': { description: Admit card not yet ready }
+  /api/admit-cards/verify:
+    get:
+      summary: Public HMAC + active DB version admit card QR verifier (`?token=...`)
+      responses:
+        '200': { description: Valid active admit card & seat assignment }
+        '404': { description: Invalid signature, revoked version, or unknown card }
+
+  # Scanning, Attendance, Answer Keys, Objections & Scoring (scan-score)
+  /api/scan/upload/init:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Initialize resumable scanning hub upload session deduplicated by `(hubId, batchChecksum)`
+      responses:
+        '201': { description: Upload session created (`sessionId`, `session`, `duplicateIgnored`) }
+        '200': { description: Duplicate completed batch ignored }
+  /api/scan/upload/chunk:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Upload OMR sheet chunk to MinIO, quarantine corrupt sheets, enqueue/parse OMR
+      responses:
+        '200': { description: Chunk ingestion counts }
+  /api/scan/upload/status/{sessionId}:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Check received chunk indexes and status of an upload session
+      responses:
+        '200': { description: Upload session status }
+  /api/scan/sheets:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Summary counts by sheet status and recent ingested sheets
+      responses:
+        '200': { description: Sheet status summary }
+  /api/scan/review-queue:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List unreadable OMR manual review tasks and corrupt DLQ quarantine entries
+      responses:
+        '200': { description: Review & quarantine queues }
+  /api/scan/review-queue/{taskId}/resolve:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Resolve unreadable sheet as `TRANSCRIBED` (with responses) or `UNRECOVERABLE`
+      responses:
+        '200': { description: Manual review resolved }
+  /api/scan/corrupt-queue/{id}/resolve:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Resolve quarantined corrupt sheet as voided/unrecoverable
+      responses:
+        '200': { description: Corrupt sheet resolved }
+  /api/attendance/batch:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Sync offline/delayed attendance records (`ABSENT` flags sheet `FLAGGED_ABSENT`; `PRESENT` restores)
+      responses:
+        '200': { description: Attendance sync summary }
+  /api/attendance:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List recent attendance records
+      responses:
+        '200': { description: Attendance records }
+  /api/expert/answer-keys:
+    get:
+      summary: List published shift answer key versions
+      responses:
+        '200': { description: Answer key versions }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Publish PROVISIONAL/REVISED/FINAL key with `answerOverrides`, `droppedQuestions`, `multiCorrectQuestions`
+      responses:
+        '201': { description: Answer key published and scoring chunks enqueued }
+  /api/objections:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List candidate's own objections (CANDIDATE) or all objections (EXPERT/ADMIN/FINANCE)
+      responses:
+        '200': { description: Objections list }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: File answer key objection for a question
+      responses:
+        '201': { description: Objection filed }
+  /api/expert/objections/{id}/resolve:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Adjudicate objection `UPHELD` (emits event for idempotent ₹100 refund) or `REJECTED`
+      responses:
+        '200': { description: Objection resolved }
+  /api/scoring/score-shift:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Synchronously score parsed sheets in a shift against a specific key version
+      responses:
+        '200': { description: Scored count }
+  /api/scoring/normalise:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Compute exact Page 3 z-score normalisation across shifts and emit `NormalisationComputed`
+      responses:
+        '200': { description: Normalisation version computed }
+  /api/scoring/normalisations:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List historical normalisation versions and per-shift mean/SD parameters (EXPERT, ADMIN)
+      responses:
+        '200': { description: Normalisation versions }
+  /api/scoring/lineage/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Fetch candidate's evaluation audit trail, dropped counts, and question-level `markChangeDiff`
+      responses:
+        '200': { description: Candidate score lineage and mark-change explanation }
+
+  # Results, Revisions, Archive Replay & Departments (results)
+  /api/results/status:
+    get:
+      summary: Current result publication state, scheduled timestamp, revisions, and SystemClock
+      responses:
+        '200': { description: Result publication state }
+  /api/results/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Clock-gated candidate result & revision history lookup (Redis-cached)
+      responses:
+        '200': { description: Published candidate result }
+        '403': { description: Blocked prior to SystemClock publication timestamp }
+  /api/results/merit:
+    get:
+      summary: Clock-gated public paginated merit list lookup
+      responses:
+        '200': { description: Published merit list entries and revisions }
+  /api/admin/results/prepare:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Completeness-gated merit snapshot preparation (ADMIN)
+      responses:
+        '201': { description: Draft revision prepared }
+        '409': { description: Blocked by completeness gate }
+  /api/admin/results/schedule:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Schedule SystemClock-enforced result publication timestamp (ADMIN)
+      responses:
+        '200': { description: Publication scheduled }
+  /api/admin/results/publish-check:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Publish scheduled merit if SystemClock reached announced timestamp (ADMIN)
+      responses:
+        '200': { description: Published }
+        '409': { description: Before scheduled minute or not scheduled }
+  /api/admin/results/revise:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Publish numbered revision & emit `WITHDRAWN_REVISION` department diffs (ADMIN)
+      responses:
+        '200': { description: Revision published }
+  /api/admin/results/delete-and-rebuild:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Delete derived merit & selection tables and rebuild identically from `event_archive` (ADMIN)
+      responses:
+        '200': { description: Rebuilt from durable event archive }
+  /api/admin/results/trace/{correlationId}:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Trace all archived domain events matching `correlationId` (ADMIN, HELPDESK)
+      responses:
+        '200': { description: Ordered event trace }
+  /api/departments/{departmentId}/selections:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Department-scoped view of `SELECTED` and `WITHDRAWN_REVISION` candidates (DEPARTMENT, ADMIN)
+      responses:
+        '200': { description: Department selections }
+        '403': { description: Cross-department access forbidden }
+
+  # Notifications & Department Webhooks (notification)
+  /api/notifications/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Candidate notification dispatch log (SMS + WhatsApp fallback status)
+      responses:
+        '200': { description: Candidate notifications }
+  /api/admin/notifications/stats:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Notification dispatch counts and department webhook delivery status (ADMIN, DEPARTMENT, HELPDESK)
+      responses:
+        '200': { description: Notification stats & webhook deliveries }
+  /api/admin/notifications/reconcile-receipts:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Reconcile timed-out SMS receipts into single deduplicated WhatsApp fallback (ADMIN)
+      responses:
+        '200': { description: Receipt reconciliation summary }
+  /api/admin/notifications/retry-dept-webhooks:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Retry pending/retrying HMAC-signed department webhooks (ADMIN)
+      responses:
+        '200': { description: Department webhook retry summary }
+
+  # Controllable Clock & Fault Simulators
+  /api/admin/clock:
+    get:
+      summary: Read controllable SystemClock state
+      responses:
+        '200': { description: Current clock timestamp }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Advance, freeze, or reset SystemClock to REAL mode (ADMIN)
+      responses:
+        '200': { description: Updated clock timestamp }
+  /sim/admin/faults:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Read simulator fault injection switches (ADMIN, HELPDESK)
+      responses:
+        '200': { description: Current fault switches }
+        '401': { description: Missing or invalid Bearer JWT }
+        '403': { description: Insufficient role }
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Toggle payment timeouts, duplicate callbacks, SMS drop rate, or department webhook outages (ADMIN only; disabled in production)
+      responses:
+        '200': { description: Updated fault switches }
+        '403': { description: Forbidden role or disabled when NODE_ENV=production }

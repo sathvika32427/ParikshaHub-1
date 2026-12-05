@@ -1,0 +1,248 @@
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL_SCAN_SCORE")
+}
+
+enum UploadSessionStatus {
+  UPLOADING
+  COMPLETED
+  DUPLICATE_IGNORED
+}
+
+enum SheetIngestStatus {
+  RECEIVED
+  OMR_PARSED
+  MANUAL_REVIEW_PENDING
+  CORRUPT_DLQ
+  UNRESOLVED_ATTENDANCE_CONFLICT
+  SCORED_FINAL
+  FLAGGED_ABSENT
+  REJECTED_UNRECOVERABLE
+  CONFIRMED_MISSING_NO_SHEET
+}
+
+enum ReviewDisposition {
+  PENDING
+  TRANSCRIBED
+  UNRECOVERABLE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+}
+
+enum AnswerKeyStage {
+  PROVISIONAL
+  REVISED
+  FINAL
+}
+
+enum ObjectionResolution {
+  PENDING
+  UPHELD
+  REJECTED
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+}
+
+enum JobDispatchStatus {
+  PENDING
+  ENQUEUED
+  COMPLETED
+  FAILED
+}
+
+model UploadSession {
+  id                   String              @id @default(uuid()) @db.Uuid
+  hubId                String              @map("hub_id")
+  batchChecksum        String              @map("batch_checksum")
+  totalChunks          Int                 @map("total_chunks")
+  receivedChunksJson   Json                @default("[]") @map("received_chunks_json")
+  status               UploadSessionStatus @default(UPLOADING)
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+
+  @@unique([hubId, batchChecksum])
+  @@map("upload_sessions")
+}
+
+model AnswerSheet {
+  id                String            @id @default(uuid()) @db.Uuid
+  applicantId       String            @map("applicant_id") @db.Uuid
+  shiftId           Int               @map("shift_id")
+  barcode           String            @unique
+  objectKey         String            @map("object_key")
+  imageSha256       String            @unique @map("image_sha256")
+  ingestStatus      SheetIngestStatus @default(RECEIVED) @map("ingest_status")
+  parsedResponses   Json?             @map("parsed_responses_json")
+  dispositionReason String?           @map("disposition_reason")
+  operatorId        String?           @map("operator_id")
+  resolvedAt        DateTime?         @map("resolved_at")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  evaluations       SheetEvaluation[]
+  manualReview      ManualReviewTask?
+
+  @@unique([applicantId, shiftId])
+  @@index([shiftId, ingestStatus])
+  @@map("answer_sheets")
+}
+
+model ManualReviewTask {
+  id                   String            @id @default(uuid()) @db.Uuid
+  sheetId              String            @unique @map("sheet_id") @db.Uuid
+  reason               String
+  assignedTo           String?           @map("assigned_to")
+  resolvedResponses    Json?             @map("resolved_responses_json")
+  disposition          ReviewDisposition @default(PENDING)
+  resolvedAt           DateTime?         @map("resolved_at")
+  sheet                AnswerSheet       @relation(fields: [sheetId], references: [id])
+
+  @@index([disposition])
+  @@map("manual_review_tasks")
+}
+
+model CorruptSheetQuarantine {
+  id          String    @id @default(uuid()) @db.Uuid
+  hubId       String    @map("hub_id")
+  batchId     String    @map("batch_id")
+  objectKey   String    @map("object_key")
+  errorReason String    @map("error_reason")
+  resolved    Boolean   @default(false)
+  operatorId  String?   @map("operator_id")
+  resolvedAt  DateTime? @map("resolved_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@map("corrupt_sheet_quarantine")
+}
+
+model AttendanceRecord {
+  id          String           @id @default(uuid()) @db.Uuid
+  applicantId String           @map("applicant_id") @db.Uuid
+  shiftId     Int              @map("shift_id")
+  centreId    String           @map("centre_id") @db.Uuid
+  status      AttendanceStatus
+  markedAt    DateTime         @map("marked_at")
+  syncedAt    DateTime         @default(now()) @map("synced_at")
+
+  @@unique([applicantId, shiftId])
+  @@map("attendance_records")
+}
+
+model AnswerKeyVersion {
+  id          String            @id @default(uuid()) @db.Uuid
+  shiftId     Int               @map("shift_id")
+  versionNo   Int               @map("version_no")
+  stage       AnswerKeyStage
+  keyItems    Json              @map("key_items_json")
+  publishedAt DateTime          @default(now()) @map("published_at")
+  evaluations SheetEvaluation[]
+
+  @@unique([shiftId, versionNo])
+  @@map("answer_key_versions")
+}
+
+model Objection {
+  id            String              @id @default(uuid()) @db.Uuid
+  applicantId   String              @map("applicant_id") @db.Uuid
+  shiftId       Int                 @map("shift_id")
+  questionNo    Int                 @map("question_no")
+  keyVersionId  String              @map("key_version_id") @db.Uuid
+  rationale     String
+  paymentStatus String              @default("PENDING_PAY") @map("payment_status")
+  resolution    ObjectionResolution @default(PENDING)
+  resolvedAt    DateTime?           @map("resolved_at")
+  createdAt     DateTime            @default(now()) @map("created_at")
+
+  @@unique([applicantId, shiftId, questionNo, keyVersionId])
+  @@map("objections")
+}
+
+model NormalisationVersion {
+  id          String            @id @default(uuid()) @db.Uuid
+  examCycle   String            @map("exam_cycle")
+  versionNo   Int               @map("version_no")
+  shiftStats  Json              @map("shift_stats_json")
+  overallMean Decimal           @map("overall_mean") @db.Decimal(12, 6)
+  overallSd   Decimal           @map("overall_sd") @db.Decimal(12, 6)
+  isFinal     Boolean           @default(false) @map("is_final")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  evaluations SheetEvaluation[]
+
+  @@unique([examCycle, versionNo])
+  @@map("normalisation_versions")
+}
+
+model SheetEvaluation {
+  id                     String               @id @default(uuid()) @db.Uuid
+  sheetId                String               @map("sheet_id") @db.Uuid
+  answerKeyVersionId     String               @map("answer_key_version_id") @db.Uuid
+  normalisationVersionId String?              @map("normalisation_version_id") @db.Uuid
+  rawScore               Decimal              @map("raw_score") @db.Decimal(8, 2)
+  normalisedScore        Decimal?             @map("normalised_score") @db.Decimal(8, 2)
+  correctCount           Int                  @map("correct_count")
+  wrongCount             Int                  @map("wrong_count")
+  blankCount             Int                  @map("blank_count")
+  questionBreakdown      Json                 @map("question_breakdown_json")
+  isCurrent              Boolean              @default(true) @map("is_current")
+  createdAt              DateTime             @default(now()) @map("created_at")
+  sheet                  AnswerSheet          @relation(fields: [sheetId], references: [id])
+  answerKeyVersion       AnswerKeyVersion     @relation(fields: [answerKeyVersionId], references: [id])
+  normalisationVersion   NormalisationVersion? @relation(fields: [normalisationVersionId], references: [id])
+
+  @@unique([sheetId, answerKeyVersionId, normalisationVersionId])
+  @@map("sheet_evaluations")
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  eventType     String       @map("event_type")
+  schemaVersion Int          @default(1) @map("schema_version")
+  aggregateType String       @map("aggregate_type")
+  aggregateId   String       @map("aggregate_id")
+  aggregateSeq  BigInt       @default(1) @map("aggregate_seq")
+  correlationId String       @map("correlation_id")
+  causationId   String?      @map("causation_id")
+  payloadJson   Json         @map("payload_json")
+  status        OutboxStatus @default(PENDING)
+  occurredAt    DateTime     @default(now()) @map("occurred_at")
+  publishedAt   DateTime?    @map("published_at")
+
+  @@index([status, occurredAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  eventId       String   @map("event_id") @db.Uuid
+  consumerGroup String   @map("consumer_group")
+  processedAt   DateTime @default(now()) @map("processed_at")
+
+  @@id([eventId, consumerGroup])
+  @@map("processed_events")
+}
+
+model JobDispatch {
+  id          String            @id @default(uuid()) @db.Uuid
+  queueName   String            @map("queue_name")
+  jobName     String            @map("job_name")
+  jobId       String            @unique @map("job_id")
+  priority    Int               @default(10)
+  payloadJson Json              @map("payload_json")
+  status      JobDispatchStatus @default(PENDING)
+  attempts    Int               @default(0)
+  nextRetryAt DateTime?         @map("next_retry_at")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  enqueuedAt  DateTime?         @map("enqueued_at")
+
+  @@index([status, nextRetryAt])
+  @@map("job_dispatches")
+}

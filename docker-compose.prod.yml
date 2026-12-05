@@ -1,0 +1,120 @@
+# Production Docker Compose override for ParikshaHub
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+#
+# Effects:
+# - Sets NODE_ENV=production across all services and workers:
+#   * Disables POST /api/auth/demo-login (returns HTTP 403)
+#   * Disables PUT /sim/admin/faults (returns HTTP 403)
+#   * Restricts Gateway CORS strictly to APP_URL
+#   * Rejects development/placeholder DB credentials & weak secrets via validateServiceEnv
+# - Enables restart: unless-stopped across all stateful stores, APIs, workers, Gateway, and Web UI.
+# - Adds process liveness healthchecks to all 5 background workers and build startup grace to Web UI.
+# - Builds and serves the production frontend bundle (`vite build` + `vite preview`).
+
+x-prod-env: &prod-env
+  NODE_ENV: production
+
+x-worker-healthcheck: &worker-healthcheck
+  test: ["CMD-SHELL", "ps -ef | grep -q '[s]rc/worker.ts'"]
+  interval: 15s
+  timeout: 5s
+  retries: 4
+  start_period: 15s
+
+services:
+  postgres:
+    restart: unless-stopped
+
+  redis:
+    restart: unless-stopped
+
+  minio:
+    restart: unless-stopped
+
+  migrate:
+    environment:
+      <<: *prod-env
+
+  app-payment-api:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+
+  app-payment-worker:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+    healthcheck: *worker-healthcheck
+
+  alloc-admit-api:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+
+  alloc-admit-worker:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+    healthcheck: *worker-healthcheck
+
+  scan-score-api:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+
+  scan-score-worker:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+    healthcheck: *worker-healthcheck
+
+  results-api:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+
+  results-worker:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+    healthcheck: *worker-healthcheck
+
+  notification-api:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+
+  notification-worker:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+    healthcheck: *worker-healthcheck
+
+  simulators:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+
+  gateway:
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+
+  web:
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DISABLE_HMR: "true"
+      WEB_PORT: ${WEB_PORT:-5173}
+      VITE_GATEWAY_URL: ${VITE_GATEWAY_URL:-http://localhost:8080}
+    command:
+      - sh
+      - -c
+      - "npm run build && npx vite preview --host 0.0.0.0 --port ${WEB_PORT:-5173} --strictPort"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${WEB_PORT:-5173}/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
